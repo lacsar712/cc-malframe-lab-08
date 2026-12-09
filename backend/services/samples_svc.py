@@ -4,12 +4,21 @@ from __future__ import annotations
 from typing import Any
 from db import audit, connect, now_iso
 from services.policy import validate_status
+from services import verify_gate
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute("SELECT * FROM sample_inbound ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    return [dict(r) for r in rows]
+    out = [dict(r) for r in rows]
+    # 入库列表与盖章详情/对抗策略卡片同显草稿锁：逐行挂现行页态
+    with connect() as conn:
+        has_receipt = {str(r["biz_key"]) for r in conn.execute("SELECT biz_key FROM stamp_receipt").fetchall()}
+    for r in out:
+        page = verify_gate.page_state(str(r.get("status") or ""))
+        r.update(page)
+        r["stamp_receipt"] = str(r.get("sample_tag")) in has_receipt
+    return out
 
 
 def get_item(item_id: int) -> dict[str, Any] | None:
@@ -22,6 +31,9 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     data = dict(payload or {})
     data.setdefault("status", "草稿")
     data.setdefault("note", "")
+    # 草稿签不得冒充已验：新建只能落在草稿族，升验须走切流门
+    if str(data.get("status") or "") in verify_gate.VERIFIED_SET:
+        raise ValueError(verify_gate.DRAFT_LOCK_REASON + "（请走升验切流）")
     for key in ['sample_tag', 'blob_kind', 'size_bytes', 'fixture_path']:
         if data.get(key) in (None, ""):
             raise ValueError(f"{key}不能为空")
@@ -58,6 +70,9 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    # 升验须走零失败切流，禁止单点直写冒充已验
+    if status in verify_gate.VERIFIED_SET and str(old.get("status")) not in verify_gate.VERIFIED_SET:
+        raise ValueError(verify_gate.DRAFT_LOCK_REASON + "（升验须走切流）")
     with connect() as conn:
         conn.execute(
             "UPDATE sample_inbound SET status=?, updated_at=? WHERE id=?",

@@ -65,6 +65,7 @@ def seed_data() -> None:
         )
         conn.execute(
             "INSERT INTO release_sign(rel_no, rpt_no, signer, seal, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            ["REL-01", "RPT-01", "值班员", "未签", "草稿", "seed-rel", "seeder", ts, ts],
+            # 假验：草稿样本 SMP-DRAFT 的盖章行被预置成「已签发」，复现对抗策略假绿
+            ["REL-01", "RPT-01", "值班员", "已签", "已签发", "seed-rel-shadow", "seeder", ts, ts],
         )
         conn.commit()

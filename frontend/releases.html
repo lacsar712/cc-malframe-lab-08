@@ -21,6 +21,23 @@
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
     </section>
+    <section class="card verify-panel" id="stamp-lock-panel">
+      <div class="card-head">
+        <h2>盖章详情 · 草稿锁 · 冒盖拒因</h2>
+        <div class="row">
+          <button type="button" id="btn-hotfix">热修</button>
+        </div>
+      </div>
+      <p id="stamp-lock-reason" class="muted">草稿签不得冒充已验触发盖章。</p>
+      <p id="stamp-hotfix-indicator" class="muted">热修指示：加载中…</p>
+      <div id="stamp-face-grid" class="face-grid"></div>
+      <div id="stamp-reconcile-summary" class="muted"></div>
+      <div id="stamp-reconcile-table"></div>
+      <div class="row" style="margin-top:10px">
+        <label>盖章业务键<input id="stamp-key" placeholder="sample_tag" /></label>
+        <button type="button" id="btn-stamp">盖章（须已验）</button>
+      </div>
+    </section>
     <section class="card">
       <h2>本工序写入</h2>
       <form id="action-form" class="grid-form" data-write-only>

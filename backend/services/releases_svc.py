@@ -4,12 +4,31 @@ from __future__ import annotations
 from typing import Any
 from db import audit, connect, now_iso
 from services.policy import validate_status
+from services import verify_gate
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute("SELECT * FROM release_sign ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    return [dict(r) for r in rows]
+        items = [dict(r) for r in rows]
+        for r in items:
+            key = verify_gate.key_for_release(conn, str(r.get("rel_no") or ""))
+            if key:
+                r["biz_key"] = key
+                r.update(verify_gate.page_state(verify_gate.sample_status(conn, key)))
+            else:
+                r["biz_key"] = ""
+                r.update({
+                    "page_state": "draft_lock",
+                    "advanceable": False,
+                    "draft_badge": True,
+                    "verified_badge": False,
+                    "badges": ["草稿锁"],
+                    "reject_reason": verify_gate.DRAFT_LOCK_REASON,
+                })
+            r["shadow"] = r["page_state"] == "draft_lock"
+            r["official_stamped"] = r["page_state"] == "verified"
+    return items
 
 
 def get_item(item_id: int) -> dict[str, Any] | None:
@@ -22,6 +41,9 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     data = dict(payload or {})
     data.setdefault("status", "草稿")
     data.setdefault("note", "")
+    # 草稿影子签不得直接以已验正式入库
+    if str(data.get("status") or "") in verify_gate.RELEASE_OFFICIAL_SET:
+        raise ValueError(verify_gate.SHADOW_REASON + "（须先升验样本再盖章）")
     for key in ['rel_no', 'rpt_no', 'signer', 'seal']:
         if data.get(key) in (None, ""):
             raise ValueError(f"{key}不能为空")
@@ -58,6 +80,14 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    with connect() as conn:
+        key = verify_gate.key_for_release(conn, str(old.get("rel_no") or ""))
+    # 草稿锁：链上样本仍草稿时，盖章行不得翻成已验/正式（对抗策略假绿源头）
+    if str(status) in verify_gate.RELEASE_OFFICIAL_SET and key:
+        with connect() as conn:
+            st = verify_gate.sample_status(conn, key)
+        if st not in verify_gate.VERIFIED_SET:
+            raise ValueError(verify_gate.DRAFT_LOCK_REASON + "（草稿影子签不得刷成已验）")
     with connect() as conn:
         conn.execute(
             "UPDATE release_sign SET status=?, updated_at=? WHERE id=?",

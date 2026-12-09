@@ -5,8 +5,12 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-DATA = Path(os.environ.get("MALFRAME_DATA") or "/data")
-DB_PATH = DATA / "malframe.sqlite3"
+def _data_dir() -> Path:
+    return Path(os.environ.get("MALFRAME_DATA") or "/data")
+
+
+def _db_path() -> Path:
+    return _data_dir() / "malframe.sqlite3"
 
 SCHEMA = """
 
@@ -101,6 +105,19 @@ CREATE TABLE IF NOT EXISTS release_sign(
   created_at TEXT,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS stamp_receipt(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  biz_key TEXT NOT NULL,
+  rel_no TEXT NOT NULL,
+  actor TEXT,
+  created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_stamp_receipt_key ON stamp_receipt(biz_key);
+CREATE TABLE IF NOT EXISTS system_flag(
+  flag_key TEXT PRIMARY KEY,
+  flag_value TEXT,
+  updated_at TEXT
+);
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE NOT NULL,
@@ -119,8 +136,9 @@ def now_iso() -> str:
 
 
 def connect() -> sqlite3.Connection:
-    DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    data = _data_dir()
+    data.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(_db_path())
     conn.row_factory = sqlite3.Row
     return conn
 

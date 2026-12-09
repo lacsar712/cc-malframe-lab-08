@@ -29,9 +29,31 @@ window.MF = {
   },
   chipForStatus(st) {
     const s = String(st || "");
+    // 草稿族绝不显示为已验：草稿徽单独渲染，避免草稿/已验并写
+    if (this.isDraft(s)) return '<span class="chip draft">草稿锁·' + s + "</span>";
     if (["失败", "截断", "坏魔数", "越界"].some((x) => s.includes(x))) return '<span class="chip warn">' + s + "</span>";
-    if (["正式", "已签发", "已完成"].some((x) => s.includes(x))) return '<span class="chip ok">' + s + "</span>";
+    if (["正式", "已签发", "已完成", "已封"].some((x) => s.includes(x))) return '<span class="chip ok">已验·' + s + "</span>";
     return '<span class="chip">' + s + "</span>";
+  },
+  isDraft(st) {
+    const s = String(st || "");
+    return !["正式", "已签发", "已完成", "已封"].some((x) => s === x || s.includes(x));
+  },
+  // 现行页态徽：草稿徽与已验徽互斥，只渲染择一的那一枚
+  pageBadge(st) {
+    const page = (st && st.page_state) || "";
+    if (page === "verified") return '<span class="chip ok">已验</span>';
+    return '<span class="chip draft">草稿锁</span>';
+  },
+  rejectChip(st) {
+    const page = (st && st.page_state) || "";
+    const reason = (st && st.reject_reason) || "";
+    if (page === "verified") return '<span class="chip ok">可推进</span>';
+    return '<span class="chip warn" title="' + reason + '">冒盖拒因·' + (reason || "草稿锁") + "</span>";
+  },
+  hotfixChip(hf) {
+    if (!hf || !hf.applied) return '<span class="chip warn">热修未应用</span>';
+    return '<span class="chip ok">' + (hf.indicator || "热修已应用") + "</span>";
   },
   async boot(title) {
     this.wireChrome();

@@ -128,6 +128,79 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
         payload = body or {}
         return json_bytes(gate.run_probe(str(payload.get("hex") or ""), str(payload.get("expect") or ""))) + (None, None, None)
 
+    # ── 草稿锁 / 冒盖拒因 / 盖章串行 / 账实对账 / 升验切流 / 热修 ──
+    from services import verify_gate
+    if method == "GET" and path == "/api/verify/states":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes({"states": verify_gate.list_states(), "hotfix": verify_gate.hotfix_status()}) + (None, None, None)
+    if method == "GET" and path == "/api/gate/dashboard":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(verify_gate.dashboard()) + (None, None, None)
+    if method == "GET" and path == "/api/samples/page":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(gate.samples_page()) + (None, None, None)
+    if method == "GET" and path == "/api/releases/page":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(gate.stamps_page()) + (None, None, None)
+    if method == "GET" and path == "/api/verify/reconcile":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(verify_gate.reconcile()) + (None, None, None)
+    if method == "GET" and path == "/api/verify/hotfix":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(verify_gate.hotfix_status()) + (None, None, None)
+    if method == "POST" and path == "/api/verify/stamp":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        payload = body or {}
+        key = str(payload.get("key") or "")
+        try:
+            item = verify_gate.stamp(key, u["username"], str(payload.get("rel_no") or "") or None)
+        except verify_gate.DraftLockError as e:
+            return json_bytes({"error": str(e), "code": e.code, "key": e.key, "reject_reason": e.reason}, 409) + (None, None, None)
+        except verify_gate.AlreadyStampedError as e:
+            return json_bytes({"error": str(e), "code": e.code, "key": e.key}, 409) + (None, None, None)
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"item": item}) + (None, None, None)
+    if method == "POST" and path == "/api/verify/cutover":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        payload = body or {}
+        keys = payload.get("keys") or ([payload.get("key")] if payload.get("key") else [])
+        try:
+            res = verify_gate.cutover(keys, u["username"])
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes(res, 200 if res.get("ok") else 409) + (None, None, None)
+    if method == "POST" and path == "/api/verify/hotfix":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        return json_bytes(verify_gate.hotfix(u["username"])) + (None, None, None)
+
     if path.startswith("/api/codec/") and method == "POST":
         try:
             require_login(req)
